@@ -84,7 +84,7 @@
   function switchEye(target, isAuto = false) {
     nextIdx = (target + list.length) % list.length;
     closing = true;
-    fxEnergy = Math.max(fxEnergy, isAuto ? 0.65 : 0.95);
+    fxEnergy = Math.max(fxEnergy, isAuto ? 0.55 : 0.85);
     vibrate(isAuto ? HAPTICS.auto : HAPTICS.switchManual);
   }
 
@@ -125,6 +125,14 @@
     g.restore();
   }
 
+  function traceAlmond(g, cx, cy, ew, eh) {
+    g.beginPath();
+    g.moveTo(cx - ew / 2, cy);
+    g.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew / 2, cy);
+    g.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew / 2, cy);
+    g.closePath();
+  }
+
   function drawSource(d, t) {
     const cx = off.width / 2;
     const cy = off.height * 0.48;
@@ -134,34 +142,7 @@
     octx.clearRect(0, 0, off.width, off.height);
     if (eh < 3) return;
 
-    // 2-Tomoe outer pulse ring
-    if (d.id === '2tomoe') {
-      const pulse = (t * 0.55) % 1;
-      octx.save();
-      octx.strokeStyle = `rgba(225, 38, 44, ${(1 - pulse) * 0.55})`;
-      octx.lineWidth = 10;
-      octx.beginPath();
-      octx.arc(cx, cy, ew * (0.28 + pulse * 0.26), 0, Math.PI * 2);
-      octx.stroke();
-      octx.restore();
-    }
-
-    // Toad Sage Mode localized aura (clipped to a tight oval so it never floods the screen)
-    if (d.type === 'toad') {
-      octx.save();
-      octx.beginPath();
-      octx.ellipse(cx, cy, ew * 0.58, eh * 1.85, 0, 0, Math.PI * 2);
-      octx.clip();
-      const glow = octx.createRadialGradient(cx, cy, eh * 0.65, cx, cy, ew * 0.58);
-      glow.addColorStop(0, 'rgba(220, 95, 22, 0.0)');
-      glow.addColorStop(0.65, 'rgba(220, 95, 22, 0.35)');
-      glow.addColorStop(1, 'rgba(220, 95, 22, 0.0)');
-      octx.fillStyle = glow;
-      octx.fillRect(cx - ew * 0.6, cy - eh * 2.0, ew * 1.2, eh * 4.0);
-      octx.restore();
-    }
-
-    // Byakugan veins around the eye
+    // Byakugan veins strictly outside the almond clip, near the corners
     if (d.veins) {
       octx.save();
       octx.strokeStyle = 'rgba(215, 225, 245, 0.85)';
@@ -187,16 +168,12 @@
       octx.restore();
     }
 
-    // Almond eye clip
+    // Clip everything inside the almond eye so no full-screen washes or stray arcs leak
     octx.save();
-    octx.beginPath();
-    octx.moveTo(cx - ew / 2, cy);
-    octx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew / 2, cy);
-    octx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew / 2, cy);
-    octx.closePath();
+    traceAlmond(octx, cx, cy, ew, eh);
     octx.clip();
 
-    // Sclera
+    // Sclera base
     const sg = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
     if (d.type === 'byakugan') {
       sg.addColorStop(0, '#eef2fa');
@@ -205,15 +182,19 @@
     } else if (d.type === 'tenseigan') {
       sg.addColorStop(0, '#e8f7ff');
       sg.addColorStop(0.65, '#9ecdf0');
-      sg.addColorStop(1, '#365878');
+      sg.addColorStop(1, '#26496b');
     } else if (d.type === 'rinnesh') {
       sg.addColorStop(0, '#d9262e');
       sg.addColorStop(0.6, '#7d1319');
       sg.addColorStop(1, '#260609');
     } else if (d.type === 'rinnegan') {
-      sg.addColorStop(0, '#b9a3e8');
-      sg.addColorStop(0.65, '#7e66b8');
-      sg.addColorStop(1, '#342754');
+      sg.addColorStop(0, '#c8b6f2');
+      sg.addColorStop(0.65, '#866bc4');
+      sg.addColorStop(1, '#312252');
+    } else if (d.type === 'toad') {
+      sg.addColorStop(0, '#f4f1ea');
+      sg.addColorStop(0.72, '#d8c5a8');
+      sg.addColorStop(1, '#8c5327');
     } else {
       sg.addColorStop(0, '#f3f4f6');
       sg.addColorStop(0.7, '#c7cbd4');
@@ -222,10 +203,46 @@
     octx.fillStyle = sg;
     octx.fillRect(cx - ew / 2, cy - eh * 1.3, ew, eh * 2.6);
 
+    // Subtle eyelid crease shading inside the eye clip for Toad Sage Mode
+    if (d.type === 'toad') {
+      const lidShade = octx.createLinearGradient(0, cy - eh * 1.15, 0, cy + eh * 1.15);
+      lidShade.addColorStop(0, 'rgba(217, 91, 30, 0.55)');
+      lidShade.addColorStop(0.28, 'rgba(217, 91, 30, 0)');
+      lidShade.addColorStop(0.72, 'rgba(217, 91, 30, 0)');
+      lidShade.addColorStop(1, 'rgba(217, 91, 30, 0.45)');
+      octx.fillStyle = lidShade;
+      octx.fillRect(cx - ew / 2, cy - eh * 1.2, ew, eh * 2.4);
+    }
+
     const ix = cx + (d.gaze || 0) * ew * 0.22;
     const ir = ew * 0.21;
 
-    if (d.type === 'rinnesh' || d.type === 'rinnegan') {
+    if (d.type === 'rinnegan') {
+      // Pure Rinnegan: lavender/violet concentric rings, NO tomoe
+      octx.save();
+      octx.translate(ix, cy);
+      const rg = octx.createRadialGradient(0, 0, ir * 0.05, 0, 0, ir * 1.55);
+      rg.addColorStop(0, '#9b82d6');
+      rg.addColorStop(0.65, '#7c61bd');
+      rg.addColorStop(1, '#49357a');
+      octx.fillStyle = rg;
+      octx.beginPath();
+      octx.arc(0, 0, ir * 1.55, 0, Math.PI * 2);
+      octx.fill();
+
+      octx.strokeStyle = '#07060b';
+      octx.lineWidth = 4.2;
+      for (const frac of [0.35, 0.68, 1.02, 1.35]) {
+        octx.beginPath();
+        octx.arc(0, 0, ir * frac, 0, Math.PI * 2);
+        octx.stroke();
+      }
+      octx.fillStyle = '#07060b';
+      octx.beginPath();
+      octx.arc(0, 0, ir * 0.16, 0, Math.PI * 2);
+      octx.fill();
+      octx.restore();
+    } else if (d.type === 'rinnesh') {
       octx.save();
       octx.translate(ix, cy);
       for (let r = 0.22; r <= 1.35; r += 0.24) {
@@ -235,11 +252,9 @@
         octx.arc(0, 0, ir * r * 1.35, 0, Math.PI * 2);
         octx.stroke();
       }
-      if (d.type === 'rinnesh') {
-        for (const ring of [0.46, 0.94]) {
-          for (let i = 0; i < 3; i++) {
-            drawTomoe(octx, ir * ring * 1.35, ir * 0.095, rot * 0.4 + (i * Math.PI * 2) / 3);
-          }
+      for (const ring of [0.46, 0.94]) {
+        for (let i = 0; i < 3; i++) {
+          drawTomoe(octx, ir * ring * 1.35, ir * 0.095, rot * 0.4 + (i * Math.PI * 2) / 3);
         }
       }
       octx.fillStyle = '#050505';
@@ -268,7 +283,7 @@
       octx.save();
       octx.translate(ix, cy);
       octx.strokeStyle = '#ffffff';
-      octx.lineWidth = 3;
+      octx.lineWidth = 3.2;
       for (let i = 0; i < 6; i++) {
         octx.save();
         octx.rotate(rot * 0.4 + (i * Math.PI) / 3);
@@ -422,10 +437,7 @@
 
     octx.strokeStyle = '#050505';
     octx.lineWidth = 9;
-    octx.beginPath();
-    octx.moveTo(cx - ew / 2, cy);
-    octx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew / 2, cy);
-    octx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew / 2, cy);
+    traceAlmond(octx, cx, cy, ew, eh);
     octx.stroke();
 
     octx.restore();
@@ -434,14 +446,6 @@
   function renderDotMatrix(d, t) {
     ctx.fillStyle = '#050505';
     ctx.fillRect(0, 0, W, H);
-
-    if (fxEnergy > 0.04) {
-      const glow = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, Math.min(W, H) * 0.5);
-      glow.addColorStop(0, `${d.accent}${Math.floor(fxEnergy * 58).toString(16).padStart(2, '0')}`);
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, W, H);
-    }
 
     const stepX = Math.max(4, Math.floor(W / 116));
     const stepY = Math.max(5, Math.floor(stepX * 1.25));
