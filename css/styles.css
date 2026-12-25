@@ -184,4 +184,62 @@ html, body {
 #topIndex {
   display: none;
 }
+/* Dock top control buttons beside the bottom title block, compact & editorial */
+.top-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 0 20px 76px;
+}
+
+.controls {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.controls .icon-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1;
+  background: rgba(12, 12, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  backdrop-filter: blur(6px);
+}
+
+.controls .icon-btn.is-live {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  box-shadow: none;
+}
+
+.footer .tag,
+#eyeTag,
+.tag-pill {
+  padding: 3px 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+@media (min-width: 768px) {
+  .top-bar {
+    padding: 0 40px 84px;
+  }
+}
 
