@@ -170,10 +170,7 @@ html, body {
   .top-bar { padding: 28px 40px 0; }
   .footer { padding: 0 40px 38px; }
 }
-@media (min-width: 768px) {
-  .top-bar { padding: 28px 40px 0; }
-  .footer { padding: 0 40px 38px; }
-}
+
 
 .icon-btn.is-muted {
   opacity: 0.58;
@@ -183,5 +180,8 @@ html, body {
   border-color: var(--accent);
   color: #ffffff;
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+#topIndex {
+  display: none;
 }
 
