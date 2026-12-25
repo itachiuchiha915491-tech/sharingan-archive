@@ -3,32 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dōjutsu Archive — Sharingan, Byakugan & Sage Mode</title>
-  <meta name="description" content="Cinematic dot-matrix CRT archive of Sharingan, Mangekyō, Rinne Sharingan, Byakugan, Tenseigan, Rinnegan & Sage Mode." />
+  <title>Dojutsu Archive — Sharingan, Byakugan & Sage Mode</title>
+  <meta name="description" content="Cinematic dot-matrix CRT archive of Sharingan, Mangekyo, Rinne Sharingan, Byakugan, Tenseigan, Rinnegan and Sage Mode." />
   <meta name="theme-color" content="#050505" />
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <main class="stage" id="stage">
-    <!-- Subtle top-left index only -->
     <div class="top-bar">
       <div class="index-badge" id="topIndex">01 / 14</div>
       <div class="controls">
         <button class="icon-btn" id="prevBtn" aria-label="Previous">&#8249;</button>
-        <button class="icon-btn" id="playBtn" aria-label="Play/Pause">&#10074;&#10074;</button>
+        <button class="icon-btn" id="playBtn" aria-label="Play or Pause">&#10074;&#10074;</button>
         <button class="icon-btn" id="nextBtn" aria-label="Next">&#8250;</button>
         <button class="icon-btn" id="audioBtn" aria-label="Toggle Audio">&#128264;</button>
       </div>
     </div>
 
-    <!-- High-DPI dot-matrix canvas -->
     <canvas id="eyeCanvas"></canvas>
 
-    <!-- Editorial bottom footer matching reference -->
     <footer class="footer">
       <div class="meta-line">
         <span class="accent-dash" id="accentDash"></span>
@@ -39,7 +36,7 @@
           <h1 id="eyeTitle">1-Tomoe Sharingan</h1>
           <p id="eyeSubtitle">Uchiha · Initial Awakening</p>
         </div>
-        <div class="kanji" id="eyeKanji">写輪眼・一巴</div>
+        <div class="tag-label" id="eyeTag">SHARINGAN</div>
       </div>
       <div class="progress-track">
         <div class="progress-fill" id="progressFill"></div>
