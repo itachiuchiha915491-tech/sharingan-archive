@@ -1,102 +1,16 @@
 window.DOJUTSU_LIST = [
-  {
-    id: 'rinne-sharingan',
-    title: 'Rinne Sharingan',
-    sub: 'Kaguya · Infinite Tsukuyomi',
-    clan: 'ŌTSUTSUKI · PROGENITOR',
-    jp: '輪廻写輪眼',
-    color: '#d91620',
-    glow: 'rgba(217, 22, 32, 0.7)',
-    duration: 4200
-  },
-  {
-    id: 'sharingan-1',
-    title: '1-Tomoe Sharingan',
-    sub: 'Uchiha · Initial Awakening',
-    clan: 'UCHIHA CLAN',
-    jp: '写輪眼・一巴',
-    color: '#dc1a22',
-    glow: 'rgba(220, 26, 34, 0.65)',
-    duration: 3600
-  },
-  {
-    id: 'sharingan-2',
-    title: '2-Tomoe Sharingan',
-    sub: 'Uchiha · Dual Wheel',
-    clan: 'UCHIHA CLAN',
-    jp: '写輪眼・二巴',
-    color: '#e01b24',
-    glow: 'rgba(224, 27, 36, 0.7)',
-    duration: 3600
-  },
-  {
-    id: 'sharingan-3',
-    title: '3-Tomoe Sharingan',
-    sub: 'Uchiha · Mature Copy Wheel',
-    clan: 'UCHIHA CLAN',
-    jp: '写輪眼・三巴',
-    color: '#e51d26',
-    glow: 'rgba(229, 29, 38, 0.75)',
-    duration: 3800
-  },
-  {
-    id: 'ms-base',
-    title: 'Mangekyō Sharingan',
-    sub: 'Uchiha · Awakened Grief',
-    clan: 'UCHIHA CLAN',
-    jp: '万華鏡写輪眼',
-    color: '#cf101a',
-    glow: 'rgba(207, 16, 26, 0.8)',
-    duration: 3800
-  },
-  {
-    id: 'ms-itachi',
-    title: 'Mangekyō · Itachi',
-    sub: 'Tsukuyomi & Amaterasu',
-    clan: 'UCHIHA CLAN',
-    jp: '月読・天照',
-    color: '#d40d18',
-    glow: 'rgba(212, 13, 24, 0.85)',
-    duration: 4200
-  },
-  {
-    id: 'ms-obito',
-    title: 'Mangekyō · Obito & Kakashi',
-    sub: 'Kamui · Space-Time Pinwheel',
-    clan: 'UCHIHA · HATAKE',
-    jp: '神威・万華鏡',
-    color: '#d91620',
-    glow: 'rgba(217, 22, 32, 0.8)',
-    duration: 4200
-  },
-  {
-    id: 'ems-sasuke',
-    title: 'Eternal Mangekyō Sharingan',
-    sub: 'Sasuke · 6-Point Atomic Star',
-    clan: 'UCHIHA CLAN',
-    jp: '永遠の万華鏡',
-    color: '#e81c28',
-    glow: 'rgba(232, 28, 40, 0.85)',
-    duration: 4400
-  },
-  {
-    id: 'byakugan',
-    title: 'Byakugan',
-    sub: 'Hyūga · 360° All-Seeing Eye',
-    clan: 'HYŪGA CLAN',
-    jp: '白眼',
-    color: '#d8e4ff',
-    glow: 'rgba(200, 220, 255, 0.7)',
-    duration: 4200
-  },
-  {
-    id: 'toad-sage',
-    title: 'Toad Sage Mode',
-    sub: 'Naruto · Mount Myōboku',
-    clan: 'SENJUTSU · MYŌBOKU',
-    jp: '仙人モード',
-    color: '#f59e0b',
-    glow: 'rgba(245, 158, 11, 0.75)',
-    duration: 4200
-  }
+  { id: '1tomoe',     num: '01', clan: 'UCHIHA CLAN',          title: '1-Tomoe Sharingan',         subtitle: 'Uchiha · Initial Awakening',      kanji: '写輪眼・一巴',   accent: '#e1262c', type: 'tomoe',       count: 1, gaze: -0.22 },
+  { id: '2tomoe',     num: '02', clan: 'UCHIHA CLAN',          title: '2-Tomoe Sharingan',         subtitle: 'Uchiha · Dual Wheel',             kanji: '写輪眼・二巴',   accent: '#e1262c', type: 'tomoe',       count: 2, gaze: 0.0 },
+  { id: '3tomoe',     num: '03', clan: 'UCHIHA CLAN',          title: '3-Tomoe Sharingan',         subtitle: 'Uchiha · Mature Copy Wheel',      kanji: '写輪眼・三巴',   accent: '#e1262c', type: 'tomoe',       count: 3, gaze: 0.22 },
+  { id: 'itachi',     num: '04', clan: 'UCHIHA CLAN',          title: 'Mangekyō · Itachi',         subtitle: 'Tsukuyomi & Amaterasu',           kanji: '万華鏡写輪眼',   accent: '#e1262c', type: 'itachi',      bleed: true, gaze: 0.0 },
+  { id: 'obito',      num: '05', clan: 'UCHIHA · HATAKE',      title: 'Mangekyō · Obito & Kakashi',subtitle: 'Kamui Space-Time Pinwheel',       kanji: '神威・万華鏡',   accent: '#e1262c', type: 'obito',       gaze: -0.1 },
+  { id: 'sasuke',     num: '06', clan: 'UCHIHA CLAN',          title: 'Eternal Mangekyō · Sasuke', subtitle: '6-Point Atomic Star',             kanji: '永遠の万華鏡',   accent: '#e1262c', type: 'sasuke',      gaze: 0.0 },
+  { id: 'madara',     num: '07', clan: 'UCHIHA CLAN',          title: 'Eternal Mangekyō · Madara', subtitle: 'Straight Choku-Tomoe',            kanji: '直巴・万華鏡',   accent: '#e1262c', type: 'madara',      gaze: 0.0 },
+  { id: 'byakugan',   num: '08', clan: 'HYŪGA CLAN',           title: 'Byakugan',                  subtitle: 'Hyūga · 360° All-Seeing Eye',     kanji: '白眼',           accent: '#cfd6e8', type: 'byakugan',    veins: true, gaze: 0.0 },
+  { id: 'tenseigan',  num: '09', clan: 'ŌTSUTSUKI CLAN',       title: 'Tenseigan',                 subtitle: 'Ōtsutsuki · Reincarnation Eye',   kanji: '転生眼',         accent: '#3aa8ff', type: 'tenseigan',   gaze: 0.0 },
+  { id: 'toad',       num: '10', clan: 'MOUNT MYŌBOKU',        title: 'Toad Sage Mode',            subtitle: 'Naruto · Mount Myōboku',          kanji: '仙人モード',     accent: '#f5a623', type: 'toad',        shadow: '#d95b1e', gaze: 0.0 },
+  { id: 'kurama',     num: '11', clan: 'UZUMAKI · KURAMA',     title: 'Kurama Mode',               subtitle: 'Naruto · Nine-Tails Beast Slit',  kanji: '九喇嘛モード',   accent: '#ff7b1c', type: 'kurama',      gaze: 0.0 },
+  { id: 'sixpaths',   num: '12', clan: 'SIX PATHS · KURAMA',   title: 'Six Paths Sage + Kurama',   subtitle: 'Naruto · Nine-Tails Cross Eye',   kanji: '六道仙人モード', accent: '#f5c231', type: 'sixpaths',    gaze: 0.0 },
+  { id: 'rinnegan',   num: '13', clan: 'SIX PATHS',            title: 'Rinnegan',                  subtitle: 'Six Paths · Samsāra Eye',         kanji: '輪廻眼',         accent: '#9f82db', type: 'rinnegan',    gaze: 0.0 },
+  { id: 'rinnesh',    num: '14', clan: 'ŌTSUTSUKI · KAGUYA',   title: 'Rinne Sharingan',           subtitle: 'Kaguya · Infinite Tsukuyomi',     kanji: '輪廻写輪眼',     accent: '#e1262c', type: 'rinnesh',     gaze: 0.0 }
 ];
