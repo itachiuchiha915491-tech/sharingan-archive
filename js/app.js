@@ -100,15 +100,16 @@
   }
 
   function playAudio(d) {
-    if (!audioOn || !window.AudioEngine) return;
-    try {
-      if (typeof window.AudioEngine.playActivate === 'function') {
-        window.AudioEngine.playActivate(d);
-      } else {
-        new window.AudioEngine().playActivate?.(d);
-      }
-    } catch {}
-  }
+  if (!window.AudioEngine) return;
+  try {
+    if (typeof window.AudioEngine.playActivate === 'function') {
+      window.AudioEngine.playActivate(d);
+    } else if (audioOn) {
+      new window.AudioEngine().playActivate?.(d);
+    }
+  } catch {}
+}
+
 
   function switchEye(target, isAuto = false) {
     nextIdx = (target + list.length) % list.length;
@@ -124,12 +125,30 @@
     ui.play.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
     vibrate(HAPTICS.tap);
   };
-  ui.audio.onclick = () => {
+  function syncAudioButton() {
+  if (!ui.audio) return;
+  const enabled = Boolean(window.AudioEngine && window.AudioEngine.isEnabled?.());
+  ui.audio.innerHTML = enabled ? '&#128266;' : '&#128263;';
+  ui.audio.classList.toggle('is-live', enabled);
+  ui.audio.classList.toggle('is-muted', !enabled);
+  ui.audio.setAttribute('aria-label', enabled ? 'Mute Audio' : 'Unmute Audio');
+}
+
+ui.audio.onclick = async () => {
+  vibrate(HAPTICS.tap);
+  if (window.AudioEngine?.toggleMute) {
+    await window.AudioEngine.toggleMute();
+  } else {
     audioOn = !audioOn;
-    ui.audio.innerHTML = audioOn ? '&#128266;' : '&#128264;';
-    vibrate(audioOn ? HAPTICS.awakening : HAPTICS.tap);
-    if (audioOn) playAudio(list[idx]);
-  };
+  }
+  syncAudioButton();
+  if (window.AudioEngine?.isEnabled?.()) {
+    playAudio(list[idx]);
+  }
+};
+
+syncAudioButton();
+
 
   let touchX = 0;
   canvas.addEventListener('touchstart', e => {
