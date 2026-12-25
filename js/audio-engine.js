@@ -5,6 +5,14 @@
       this.master = null;
       this.muted = true; // Starts muted until user taps the small mute button
       this.lastPlayTime = 0;
+
+      // Fixed repo track shared with all visitors (update path if yours differs)
+      this.trackUrl = 'theme.mp4';
+      this.player = new Audio(this.trackUrl);
+      this.player.loop = true;
+      this.player.preload = 'metadata';
+      this.player.volume = 0.55;
+      this.player.muted = this.muted;
     }
 
     ensureContext() {
@@ -31,6 +39,16 @@
       const now = ctx.currentTime;
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setTargetAtTime(this.muted ? 0.0001 : 0.28, now, 0.03);
+
+      if (this.player) {
+        this.player.muted = this.muted;
+        if (!this.muted) {
+          this.player.play().catch(() => {});
+        } else {
+          this.player.pause();
+        }
+      }
+
       return !this.muted;
     }
 
@@ -56,7 +74,6 @@
 
       const type = d.type || 'tomoe';
 
-      // Base pitch profile per dojutsu family
       let baseFreq = 110;
       let wave = 'triangle';
       let secondRatio = 1.5;
@@ -79,7 +96,6 @@
         secondRatio = 1.335;
       }
 
-      // Lowpass filter for warm, non-harsh speaker output
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(type === 'byakugan' || type === 'tenseigan' ? 1900 : 880, now);
@@ -91,13 +107,11 @@
       env.gain.linearRampToValueAtTime(0.45, now + 0.025);
       env.gain.exponentialRampToValueAtTime(0.0008, now + 0.62);
 
-      // Primary oscillator (chakra sweep)
       const osc1 = ctx.createOscillator();
       osc1.type = wave;
       osc1.frequency.setValueAtTime(baseFreq * 1.35, now);
       osc1.frequency.exponentialRampToValueAtTime(baseFreq, now + 0.24);
 
-      // Harmonic overtone
       const osc2 = ctx.createOscillator();
       osc2.type = 'sine';
       osc2.frequency.setValueAtTime(baseFreq * secondRatio, now);
@@ -116,6 +130,5 @@
   }
 
   const engine = new DojutsuAudioEngine();
-  // Export singleton while keeping constructor compatibility if ever called
   window.AudioEngine = engine;
 })();
