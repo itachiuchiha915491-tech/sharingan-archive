@@ -3,72 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DŌJUTSU // Sharingan Archive</title>
-
-  <!-- Open Graph / Social Preview -->
-  <meta property="og:title" content="DŌJUTSU // Sharingan Archive" />
-  <meta property="og:description" content="Cinematic animated Sharingan, Mangekyō, Rinne Sharingan, Byakugan & Toad Sage Mode experience." />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://itachiuchiha915491-tech.github.io/sharingan-archive/" />
-  <meta name="theme-color" content="#000000" />
+  <title>Dōjutsu Archive — Sharingan, Byakugan & Sage Mode</title>
+  <meta name="description" content="Cinematic dot-matrix CRT archive of Sharingan, Mangekyō, Rinne Sharingan, Byakugan, Tenseigan, Rinnegan & Sage Mode." />
+  <meta name="theme-color" content="#050505" />
   <link rel="manifest" href="manifest.json" />
-
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Serif+JP:wght@600;900&display=swap" rel="stylesheet" />
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <!-- Start Overlay (unlocks Web Audio API on mobile/desktop) -->
-  <div id="start-overlay" class="overlay">
-    <div class="start-content">
-      <div class="jp-title">瞳術</div>
-      <div class="en-sub">DŌJUTSU ARCHIVE</div>
-      <button id="start-btn" class="minimal-btn">INITIALIZE</button>
-    </div>
-  </div>
-
-  <!-- Main Stage -->
-  <main id="stage">
-    <canvas id="eye-canvas"></canvas>
-
-    <!-- CRT Scanlines, RGB Noise & Vignette -->
-    <div class="crt-scanlines"></div>
-    <div class="crt-vignette"></div>
-
-    <!-- Top-Left Technical Readout -->
-    <header class="hud top-left">
-      <div id="hud-index">01 / 10</div>
-      <div id="hud-clan" class="dim">ŌTSUTSUKI · KAGUYA</div>
-      <div id="hud-fps" class="dim">60 FPS · AUDIO ON</div>
-    </header>
-
-    <!-- Top-Right Minimal Controls -->
-    <div class="hud top-right controls">
-      <button id="btn-prev" title="Previous (Left Arrow)" aria-label="Previous">‹</button>
-      <button id="btn-play" title="Pause / Resume (Space)" aria-label="Play or Pause">❚❚</button>
-      <button id="btn-next" title="Next (Right Arrow)" aria-label="Next">›</button>
-      <button id="btn-mute" title="Mute / Unmute (M)" aria-label="Mute">🔊</button>
-      <button id="btn-restart" title="Restart (R)" aria-label="Restart">↺</button>
-      <button id="btn-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+  <main class="stage" id="stage">
+    <!-- Subtle top-left index only -->
+    <div class="top-bar">
+      <div class="index-badge" id="topIndex">01 / 14</div>
+      <div class="controls">
+        <button class="icon-btn" id="prevBtn" aria-label="Previous">&#8249;</button>
+        <button class="icon-btn" id="playBtn" aria-label="Play/Pause">&#10074;&#10074;</button>
+        <button class="icon-btn" id="nextBtn" aria-label="Next">&#8250;</button>
+        <button class="icon-btn" id="audioBtn" aria-label="Toggle Audio">&#128264;</button>
+      </div>
     </div>
 
-    <!-- Bottom-Left Character & Technique Info -->
-    <footer class="hud bottom-left">
-      <h1 id="hud-title">Rinne Sharingan</h1>
-      <p id="hud-sub">Infinite Tsukuyomi · Progenitor Eye</p>
+    <!-- High-DPI dot-matrix canvas -->
+    <canvas id="eyeCanvas"></canvas>
+
+    <!-- Editorial bottom footer matching reference -->
+    <footer class="footer">
+      <div class="meta-line">
+        <span class="accent-dash" id="accentDash"></span>
+        <span id="metaText">01 / 14 · UCHIHA CLAN</span>
+      </div>
+      <div class="title-row">
+        <div class="title-left">
+          <h1 id="eyeTitle">1-Tomoe Sharingan</h1>
+          <p id="eyeSubtitle">Uchiha · Initial Awakening</p>
+        </div>
+        <div class="kanji" id="eyeKanji">写輪眼・一巴</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
     </footer>
-
-    <!-- Bottom-Right Japanese Typography -->
-    <div class="hud bottom-right">
-      <div id="hud-jp">輪廻写輪眼</div>
-    </div>
-
-    <!-- Thin Horizontal Progress Bar -->
-    <div class="progress-track">
-      <div id="progress-bar"></div>
-    </div>
   </main>
 
   <script src="js/dojutsu-data.js"></script>
