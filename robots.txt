@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://itachiuchiha915491-tech.github.io/sharingan-archive/sitemap.xml
