@@ -184,7 +184,8 @@ html, body {
 #topIndex {
   display: none;
 }
-/* Dock top control buttons beside the bottom title block, compact & editorial */
+
+/* Unified, compact bottom bar: info on the left, controls on the right */
 .top-bar {
   position: fixed;
   left: 0;
@@ -196,7 +197,7 @@ html, body {
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
-  padding: 0 20px 76px;
+  padding: 0 20px 30px;
 }
 
 .controls {
@@ -207,17 +208,17 @@ html, body {
 }
 
 .controls .icon-btn {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
   padding: 0;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
-  background: rgba(12, 12, 14, 0.72);
+  background: rgba(14, 14, 18, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: none;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
 }
 
 .controls .icon-btn.is-live {
@@ -225,12 +226,40 @@ html, body {
   box-shadow: none;
 }
 
+.footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  padding: 0 162px 24px 20px;
+  margin: 0;
+  background: linear-gradient(to top, rgba(6, 6, 8, 0.92), rgba(6, 6, 8, 0));
+}
+
+.footer #metaText {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  opacity: 0.65;
+}
+
+.footer #eyeTitle {
+  font-size: clamp(16px, 4.4vw, 20px);
+  line-height: 1.15;
+  margin: 2px 0 1px;
+}
+
+.footer #eyeSubtitle {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
 .footer .tag,
 #eyeTag,
 .tag-pill {
-  padding: 3px 8px;
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  padding: 2px 7px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -239,7 +268,12 @@ html, body {
 
 @media (min-width: 768px) {
   .top-bar {
-    padding: 0 40px 84px;
+    padding: 0 40px 36px;
+  }
+  .footer {
+    padding: 0 210px 30px 40px;
   }
 }
+
+
 
