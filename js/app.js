@@ -37,8 +37,8 @@
   let nextIdx = null;
   let rot = 0;
   let spinBoost = 0;
-  let fxEnergy = 0;      // 1.0 -> 0.0 transition intensity
-  let wipeProgress = 0;  // 0.0 -> 1.0 shutter sweep on open
+  let fxEnergy = 0;
+  let wipeProgress = 0;
   let lastTime = performance.now();
   let W = 0, H = 0, dpr = 1;
 
@@ -134,8 +134,9 @@
     octx.clearRect(0, 0, off.width, off.height);
     if (eh < 3) return;
 
+    // 2-Tomoe outer pulse ring
     if (d.id === '2tomoe') {
-      const pulse = ((t * 0.55) % 1);
+      const pulse = (t * 0.55) % 1;
       octx.save();
       octx.strokeStyle = `rgba(225, 38, 44, ${(1 - pulse) * 0.55})`;
       octx.lineWidth = 10;
@@ -145,15 +146,22 @@
       octx.restore();
     }
 
+    // Toad Sage Mode localized aura (clipped to a tight oval so it never floods the screen)
     if (d.type === 'toad') {
-      const glow = octx.createLinearGradient(0, cy - eh * 2.1, 0, cy + eh * 2.1);
-      glow.addColorStop(0, 'rgba(220, 95, 22, 0.72)');
-      glow.addColorStop(0.5, 'rgba(220, 95, 22, 0.08)');
-      glow.addColorStop(1, 'rgba(220, 95, 22, 0.62)');
+      octx.save();
+      octx.beginPath();
+      octx.ellipse(cx, cy, ew * 0.58, eh * 1.85, 0, 0, Math.PI * 2);
+      octx.clip();
+      const glow = octx.createRadialGradient(cx, cy, eh * 0.65, cx, cy, ew * 0.58);
+      glow.addColorStop(0, 'rgba(220, 95, 22, 0.0)');
+      glow.addColorStop(0.65, 'rgba(220, 95, 22, 0.35)');
+      glow.addColorStop(1, 'rgba(220, 95, 22, 0.0)');
       octx.fillStyle = glow;
-      octx.fillRect(cx - ew * 0.55, cy - eh * 2.1, ew * 1.1, eh * 4.2);
+      octx.fillRect(cx - ew * 0.6, cy - eh * 2.0, ew * 1.2, eh * 4.0);
+      octx.restore();
     }
 
+    // Byakugan veins around the eye
     if (d.veins) {
       octx.save();
       octx.strokeStyle = 'rgba(215, 225, 245, 0.85)';
@@ -179,6 +187,7 @@
       octx.restore();
     }
 
+    // Almond eye clip
     octx.save();
     octx.beginPath();
     octx.moveTo(cx - ew / 2, cy);
@@ -187,31 +196,36 @@
     octx.closePath();
     octx.clip();
 
+    // Sclera
+    const sg = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
     if (d.type === 'byakugan') {
-      const g = octx.createRadialGradient(cx, cy, ew * 0.04, cx, cy, ew * 0.52);
-      g.addColorStop(0, '#eef2fa');
-      g.addColorStop(0.65, '#c6cedd');
-      g.addColorStop(1, '#586070');
-      octx.fillStyle = g;
+      sg.addColorStop(0, '#eef2fa');
+      sg.addColorStop(0.65, '#c6cedd');
+      sg.addColorStop(1, '#586070');
+    } else if (d.type === 'tenseigan') {
+      sg.addColorStop(0, '#e8f7ff');
+      sg.addColorStop(0.65, '#9ecdf0');
+      sg.addColorStop(1, '#365878');
     } else if (d.type === 'rinnesh') {
-      const g = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
-      g.addColorStop(0, '#d9262e');
-      g.addColorStop(0.6, '#7d1319');
-      g.addColorStop(1, '#260609');
-      octx.fillStyle = g;
+      sg.addColorStop(0, '#d9262e');
+      sg.addColorStop(0.6, '#7d1319');
+      sg.addColorStop(1, '#260609');
+    } else if (d.type === 'rinnegan') {
+      sg.addColorStop(0, '#b9a3e8');
+      sg.addColorStop(0.65, '#7e66b8');
+      sg.addColorStop(1, '#342754');
     } else {
-      const g = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
-      g.addColorStop(0, '#f3f4f6');
-      g.addColorStop(0.7, '#c7cbd4');
-      g.addColorStop(1, '#4b4f58');
-      octx.fillStyle = g;
+      sg.addColorStop(0, '#f3f4f6');
+      sg.addColorStop(0.7, '#c7cbd4');
+      sg.addColorStop(1, '#4b4f58');
     }
+    octx.fillStyle = sg;
     octx.fillRect(cx - ew / 2, cy - eh * 1.3, ew, eh * 2.6);
 
     const ix = cx + (d.gaze || 0) * ew * 0.22;
     const ir = ew * 0.21;
 
-    if (d.type === 'rinnesh') {
+    if (d.type === 'rinnesh' || d.type === 'rinnegan') {
       octx.save();
       octx.translate(ix, cy);
       for (let r = 0.22; r <= 1.35; r += 0.24) {
@@ -221,9 +235,11 @@
         octx.arc(0, 0, ir * r * 1.35, 0, Math.PI * 2);
         octx.stroke();
       }
-      for (const ring of [0.46, 0.94]) {
-        for (let i = 0; i < 3; i++) {
-          drawTomoe(octx, ir * ring * 1.35, ir * 0.095, rot * 0.4 + (i * Math.PI * 2) / 3);
+      if (d.type === 'rinnesh') {
+        for (const ring of [0.46, 0.94]) {
+          for (let i = 0; i < 3; i++) {
+            drawTomoe(octx, ir * ring * 1.35, ir * 0.095, rot * 0.4 + (i * Math.PI * 2) / 3);
+          }
         }
       }
       octx.fillStyle = '#050505';
@@ -240,6 +256,28 @@
       octx.beginPath();
       octx.arc(ix, cy, ir, 0, Math.PI * 2);
       octx.fill();
+    } else if (d.type === 'tenseigan') {
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      ig.addColorStop(0, '#eefaff');
+      ig.addColorStop(0.5, '#3aa8ff');
+      ig.addColorStop(1, '#0e4c8a');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
+      octx.save();
+      octx.translate(ix, cy);
+      octx.strokeStyle = '#ffffff';
+      octx.lineWidth = 3;
+      for (let i = 0; i < 6; i++) {
+        octx.save();
+        octx.rotate(rot * 0.4 + (i * Math.PI) / 3);
+        octx.beginPath();
+        octx.ellipse(0, -ir * 0.42, ir * 0.24, ir * 0.42, 0, 0, Math.PI * 2);
+        octx.stroke();
+        octx.restore();
+      }
+      octx.restore();
     } else if (d.type === 'toad') {
       const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
       ig.addColorStop(0, '#f5c438');
@@ -251,6 +289,31 @@
       octx.fill();
       octx.fillStyle = '#050505';
       octx.fillRect(ix - ir * 0.56, cy - ir * 0.14, ir * 1.12, ir * 0.28);
+    } else if (d.type === 'kurama') {
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      ig.addColorStop(0, '#ffbe55');
+      ig.addColorStop(0.7, '#e85d0c');
+      ig.addColorStop(1, '#6e1c04');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
+      octx.fillStyle = '#050505';
+      octx.beginPath();
+      octx.ellipse(ix, cy, ir * 0.16, ir * 0.88, 0, 0, Math.PI * 2);
+      octx.fill();
+    } else if (d.type === 'sixpaths') {
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      ig.addColorStop(0, '#ffe885');
+      ig.addColorStop(0.7, '#f5c231');
+      ig.addColorStop(1, '#854208');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
+      octx.fillStyle = '#050505';
+      octx.fillRect(ix - ir * 0.6, cy - ir * 0.15, ir * 1.2, ir * 0.3);
+      octx.fillRect(ix - ir * 0.15, cy - ir * 0.72, ir * 0.3, ir * 1.44);
     } else {
       const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
       ig.addColorStop(0, '#ff353c');
@@ -339,6 +402,20 @@
           octx.fill();
           octx.restore();
         }
+      } else if (d.type === 'madara') {
+        octx.rotate(rot * 0.75);
+        octx.strokeStyle = '#050505';
+        octx.lineWidth = ir * 0.18;
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.52, 0, Math.PI * 2);
+        octx.stroke();
+        for (let i = 0; i < 3; i++) {
+          octx.save();
+          octx.rotate((i * Math.PI * 2) / 3);
+          octx.fillStyle = '#050505';
+          octx.fillRect(-ir * 0.08, -ir * 0.92, ir * 0.16, ir * 0.9);
+          octx.restore();
+        }
       }
       octx.restore();
     }
@@ -358,7 +435,6 @@
     ctx.fillStyle = '#050505';
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle phosphor bloom on transition
     if (fxEnergy > 0.04) {
       const glow = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, Math.min(W, H) * 0.5);
       glow.addColorStop(0, `${d.accent}${Math.floor(fxEnergy * 58).toString(16).padStart(2, '0')}`);
@@ -403,7 +479,6 @@
       }
     }
 
-    // Dual-edge shutter wipe on eye activation
     if (wipeProgress > 0 && wipeProgress < 1) {
       const sweepY = H * wipeProgress;
       ctx.fillStyle = `${d.accent}38`;
