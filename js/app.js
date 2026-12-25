@@ -19,6 +19,23 @@
     audio: document.getElementById('audioBtn')
   };
 
+  const ENGLISH_TAGS = {
+    '1tomoe': 'SHARINGAN',
+    '2tomoe': 'SHARINGAN',
+    '3tomoe': 'SHARINGAN',
+    itachi: 'MANGEKYO',
+    obito: 'KAMUI',
+    sasuke: 'ETERNAL',
+    madara: 'ETERNAL',
+    byakugan: 'BYAKUGAN',
+    tenseigan: 'TENSEIGAN',
+    toad: 'SAGE MODE',
+    kurama: 'BIJUU MODE',
+    sixpaths: 'SIX PATHS',
+    rinnegan: 'RINNEGAN',
+    rinnesh: 'RINNE-SHARI'
+  };
+
   const HAPTICS = {
     tap: 8,
     auto: [6, 14, 10],
@@ -41,6 +58,13 @@
   let wipeProgress = 0;
   let lastTime = performance.now();
   let W = 0, H = 0, dpr = 1;
+
+  // Live eye-movement state
+  let gazeX = 0, gazeY = 0;
+  let targetGazeX = 0, targetGazeY = 0;
+  let pointerX = 0, pointerY = 0;
+  let pointerActive = 0;
+  let nextSaccade = 0;
 
   function vibrate(pattern) {
     if (typeof navigator === 'undefined' || !navigator.vibrate) return;
@@ -67,7 +91,12 @@
     ui.metaText.textContent = `${d.num} / ${list.length} · ${d.clan}`;
     ui.title.textContent = d.title;
     ui.subtitle.textContent = d.subtitle;
-    if (ui.tag) ui.tag.textContent = d.tag || 'DOJUTSU';
+    if (ui.tag) {
+      const hasJapanese = /[\u3040-\u30ff\u4e00-\u9faf]/.test(d.tag || '');
+      ui.tag.textContent = (!d.tag || hasJapanese)
+        ? (ENGLISH_TAGS[d.id] || ENGLISH_TAGS[d.type] || 'DOJUTSU')
+        : d.tag;
+    }
   }
 
   function playAudio(d) {
@@ -103,10 +132,25 @@
   };
 
   let touchX = 0;
-  canvas.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+  canvas.addEventListener('touchstart', e => {
+    touchX = e.touches[0].clientX;
+    pointerX = ((e.touches[0].clientX / W) - 0.5) * 2;
+    pointerY = ((e.touches[0].clientY / H) - 0.5) * 2;
+    pointerActive = 1;
+  }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    pointerX = ((e.touches[0].clientX / W) - 0.5) * 2;
+    pointerY = ((e.touches[0].clientY / H) - 0.5) * 2;
+    pointerActive = 1;
+  }, { passive: true });
   canvas.addEventListener('touchend', e => {
     const dx = e.changedTouches[0].clientX - touchX;
     if (Math.abs(dx) > 45) switchEye(idx + (dx < 0 ? 1 : -1), false);
+  });
+  canvas.addEventListener('mousemove', e => {
+    pointerX = ((e.clientX / W) - 0.5) * 2;
+    pointerY = ((e.clientY / H) - 0.5) * 2;
+    pointerActive = 1;
   });
 
   function drawTomoe(g, r, size, angle) {
@@ -142,7 +186,6 @@
     octx.clearRect(0, 0, off.width, off.height);
     if (eh < 3) return;
 
-    // Byakugan veins strictly outside the almond clip, near the corners
     if (d.veins) {
       octx.save();
       octx.strokeStyle = 'rgba(215, 225, 245, 0.85)';
@@ -168,12 +211,11 @@
       octx.restore();
     }
 
-    // Clip everything inside the almond eye so no full-screen washes or stray arcs leak
     octx.save();
     traceAlmond(octx, cx, cy, ew, eh);
     octx.clip();
 
-    // Sclera base
+    // Sclera
     const sg = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
     if (d.type === 'byakugan') {
       sg.addColorStop(0, '#eef2fa');
@@ -203,7 +245,6 @@
     octx.fillStyle = sg;
     octx.fillRect(cx - ew / 2, cy - eh * 1.3, ew, eh * 2.6);
 
-    // Subtle eyelid crease shading inside the eye clip for Toad Sage Mode
     if (d.type === 'toad') {
       const lidShade = octx.createLinearGradient(0, cy - eh * 1.15, 0, cy + eh * 1.15);
       lidShade.addColorStop(0, 'rgba(217, 91, 30, 0.55)');
@@ -214,13 +255,14 @@
       octx.fillRect(cx - ew / 2, cy - eh * 1.2, ew, eh * 2.4);
     }
 
-    const ix = cx + (d.gaze || 0) * ew * 0.22;
+    // Dynamic eye movement offset (clamped inside sclera)
+    const ix = cx + ((d.gaze || 0) * 0.4 + gazeX) * ew * 0.14;
+    const iy = cy + gazeY * eh * 0.14;
     const ir = ew * 0.21;
 
     if (d.type === 'rinnegan') {
-      // Pure Rinnegan: lavender/violet concentric rings, NO tomoe
       octx.save();
-      octx.translate(ix, cy);
+      octx.translate(ix, iy);
       const rg = octx.createRadialGradient(0, 0, ir * 0.05, 0, 0, ir * 1.55);
       rg.addColorStop(0, '#9b82d6');
       rg.addColorStop(0.65, '#7c61bd');
@@ -244,7 +286,7 @@
       octx.restore();
     } else if (d.type === 'rinnesh') {
       octx.save();
-      octx.translate(ix, cy);
+      octx.translate(ix, iy);
       for (let r = 0.22; r <= 1.35; r += 0.24) {
         octx.strokeStyle = '#050505';
         octx.lineWidth = 4.5;
@@ -263,25 +305,25 @@
       octx.fill();
       octx.restore();
     } else if (d.type === 'byakugan') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.08, ix, iy, ir);
       ig.addColorStop(0, '#f8faff');
       ig.addColorStop(0.7, '#b5bfd2');
       ig.addColorStop(1, '#454d5c');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
     } else if (d.type === 'tenseigan') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.08, ix, iy, ir);
       ig.addColorStop(0, '#eefaff');
       ig.addColorStop(0.5, '#3aa8ff');
       ig.addColorStop(1, '#0e4c8a');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
       octx.save();
-      octx.translate(ix, cy);
+      octx.translate(ix, iy);
       octx.strokeStyle = '#ffffff';
       octx.lineWidth = 3.2;
       for (let i = 0; i < 6; i++) {
@@ -294,49 +336,49 @@
       }
       octx.restore();
     } else if (d.type === 'toad') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.1, ix, iy, ir);
       ig.addColorStop(0, '#f5c438');
       ig.addColorStop(0.75, '#d69918');
       ig.addColorStop(1, '#6e4706');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
       octx.fillStyle = '#050505';
-      octx.fillRect(ix - ir * 0.56, cy - ir * 0.14, ir * 1.12, ir * 0.28);
+      octx.fillRect(ix - ir * 0.56, iy - ir * 0.14, ir * 1.12, ir * 0.28);
     } else if (d.type === 'kurama') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.1, ix, iy, ir);
       ig.addColorStop(0, '#ffbe55');
       ig.addColorStop(0.7, '#e85d0c');
       ig.addColorStop(1, '#6e1c04');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
       octx.fillStyle = '#050505';
       octx.beginPath();
-      octx.ellipse(ix, cy, ir * 0.16, ir * 0.88, 0, 0, Math.PI * 2);
+      octx.ellipse(ix, iy, ir * 0.16, ir * 0.88, 0, 0, Math.PI * 2);
       octx.fill();
     } else if (d.type === 'sixpaths') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.1, ix, iy, ir);
       ig.addColorStop(0, '#ffe885');
       ig.addColorStop(0.7, '#f5c231');
       ig.addColorStop(1, '#854208');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
       octx.fillStyle = '#050505';
-      octx.fillRect(ix - ir * 0.6, cy - ir * 0.15, ir * 1.2, ir * 0.3);
-      octx.fillRect(ix - ir * 0.15, cy - ir * 0.72, ir * 0.3, ir * 1.44);
+      octx.fillRect(ix - ir * 0.6, iy - ir * 0.15, ir * 1.2, ir * 0.3);
+      octx.fillRect(ix - ir * 0.15, iy - ir * 0.72, ir * 0.3, ir * 1.44);
     } else {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, iy, ir * 0.08, ix, iy, ir);
       ig.addColorStop(0, '#ff353c');
       ig.addColorStop(0.68, '#c8161d');
       ig.addColorStop(1, '#58070b');
       octx.fillStyle = ig;
       octx.beginPath();
-      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.arc(ix, iy, ir, 0, Math.PI * 2);
       octx.fill();
 
       octx.strokeStyle = '#060606';
@@ -344,7 +386,7 @@
       octx.stroke();
 
       octx.save();
-      octx.translate(ix, cy);
+      octx.translate(ix, iy);
 
       if (d.type === 'tomoe') {
         octx.fillStyle = '#050505';
@@ -498,6 +540,18 @@
     rot += dt * (0.00075 + spinBoost);
     spinBoost *= Math.pow(0.88, dt / 16.6);
     fxEnergy *= Math.pow(0.87, dt / 16.6);
+    pointerActive *= Math.pow(0.96, dt / 16.6);
+
+    // Autonomous saccade eye movement + micro-drift
+    if (now > nextSaccade) {
+      targetGazeX = (Math.random() - 0.5) * 1.1;
+      targetGazeY = (Math.random() - 0.5) * 0.55;
+      nextSaccade = now + 900 + Math.random() * 1400;
+    }
+    const desiredX = targetGazeX * (1 - pointerActive * 0.7) + pointerX * pointerActive * 0.7;
+    const desiredY = targetGazeY * (1 - pointerActive * 0.7) + pointerY * pointerActive * 0.5;
+    gazeX += (desiredX - gazeX) * Math.min(1, dt * 0.008);
+    gazeY += (desiredY - gazeY) * Math.min(1, dt * 0.008);
 
     if (closing && nextIdx !== null) {
       blink += (0.02 - blink) * 0.45;
