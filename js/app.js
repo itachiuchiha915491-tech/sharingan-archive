@@ -3,6 +3,9 @@
   const canvas = document.getElementById('eyeCanvas');
   const ctx = canvas.getContext('2d');
 
+  const off = document.createElement('canvas');
+  const octx = off.getContext('2d', { willReadFrequently: true });
+
   const ui = {
     topIndex: document.getElementById('topIndex'),
     metaText: document.getElementById('metaText'),
@@ -16,25 +19,31 @@
     audio: document.getElementById('audioBtn')
   };
 
+  const HAPTICS = {
+    tap: 8,
+    auto: [6, 14, 10],
+    switchManual: [10, 16, 22, 12, 18],
+    awakening: [14, 20, 14, 28, 16]
+  };
+
   let idx = 0;
   let playing = true;
   let audioOn = false;
-  let hapticsOn = true;
   let elapsed = 0;
   const DURATION = 3800;
 
-  let blink = 0.02;
-  let closingForSwitch = false;
-  let pendingIdx = null;
+  let blink = 0.04;
+  let closing = false;
+  let nextIdx = null;
   let rot = 0;
-  let rotVel = 0.0011;
-  let flash = 0;
-  let shake = 0;
+  let spinBoost = 0;
+  let fxEnergy = 0;      // 1.0 -> 0.0 transition intensity
+  let wipeProgress = 0;  // 0.0 -> 1.0 shutter sweep on open
   let lastTime = performance.now();
   let W = 0, H = 0, dpr = 1;
 
   function vibrate(pattern) {
-    if (!hapticsOn || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    if (typeof navigator === 'undefined' || !navigator.vibrate) return;
     try { navigator.vibrate(pattern); } catch {}
   }
 
@@ -45,11 +54,14 @@
     canvas.width = Math.floor(W * dpr);
     canvas.height = Math.floor(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    off.width = Math.max(360, Math.floor(W));
+    off.height = Math.max(360, Math.floor(H));
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function applyMetadata(d) {
+  function applyMeta(d) {
     document.documentElement.style.setProperty('--accent', d.accent);
     ui.topIndex.textContent = `${d.num} / ${list.length}`;
     ui.metaText.textContent = `${d.num} / ${list.length} · ${d.clan}`;
@@ -58,7 +70,7 @@
     if (ui.tag) ui.tag.textContent = d.tag || 'DOJUTSU';
   }
 
-  function triggerAudio(d) {
+  function playAudio(d) {
     if (!audioOn || !window.AudioEngine) return;
     try {
       if (typeof window.AudioEngine.playActivate === 'function') {
@@ -69,374 +81,333 @@
     } catch {}
   }
 
-  function requestEye(newIdx, immediate = false) {
-    const target = (newIdx + list.length) % list.length;
-    if (immediate) {
-      idx = target;
-      elapsed = 0;
-      blink = 0.05;
-      flash = 0.9;
-      rotVel = 0.025;
-      shake = 8;
-      applyMetadata(list[idx]);
-      return;
-    }
-    pendingIdx = target;
-    closingForSwitch = true;
-    vibrate([12, 16, 20]);
+  function switchEye(target, isAuto = false) {
+    nextIdx = (target + list.length) % list.length;
+    closing = true;
+    fxEnergy = Math.max(fxEnergy, isAuto ? 0.65 : 0.95);
+    vibrate(isAuto ? HAPTICS.auto : HAPTICS.switchManual);
   }
 
-  ui.prev.onclick = () => { vibrate(10); requestEye(idx - 1); };
-  ui.next.onclick = () => { vibrate(10); requestEye(idx + 1); };
+  ui.prev.onclick = () => { vibrate(HAPTICS.tap); switchEye(idx - 1, false); };
+  ui.next.onclick = () => { vibrate(HAPTICS.tap); switchEye(idx + 1, false); };
   ui.play.onclick = () => {
     playing = !playing;
     ui.play.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
-    vibrate(10);
+    vibrate(HAPTICS.tap);
   };
   ui.audio.onclick = () => {
     audioOn = !audioOn;
     ui.audio.innerHTML = audioOn ? '&#128266;' : '&#128264;';
-    vibrate(audioOn ? [12, 18, 12] : 8);
-    if (audioOn) triggerAudio(list[idx]);
+    vibrate(audioOn ? HAPTICS.awakening : HAPTICS.tap);
+    if (audioOn) playAudio(list[idx]);
   };
 
   let touchX = 0;
   canvas.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
   canvas.addEventListener('touchend', e => {
     const dx = e.changedTouches[0].clientX - touchX;
-    if (Math.abs(dx) > 45) requestEye(idx + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 45) switchEye(idx + (dx < 0 ? 1 : -1), false);
   });
 
   function drawTomoe(g, r, size, angle) {
     g.save();
     g.rotate(angle);
     g.translate(r, 0);
-    g.fillStyle = '#070707';
+    g.fillStyle = '#050505';
     g.beginPath();
     g.arc(0, 0, size, 0, Math.PI * 2);
     g.fill();
     g.beginPath();
-    g.moveTo(0, -size * 0.95);
-    g.quadraticCurveTo(size * 1.55, -size * 0.85, size * 0.98, size * 1.65);
-    g.quadraticCurveTo(size * 0.25, size * 0.28, -size * 0.1, 0);
+    g.moveTo(0, -size * 0.9);
+    g.quadraticCurveTo(size * 1.4, -size * 0.8, size * 0.9, size * 1.5);
+    g.quadraticCurveTo(size * 0.2, size * 0.25, -size * 0.1, 0);
     g.fill();
     g.restore();
   }
 
-  function renderAnimeEye(d, t) {
-    ctx.fillStyle = '#050507';
-    ctx.fillRect(0, 0, W, H);
+  function drawSource(d, t) {
+    const cx = off.width / 2;
+    const cy = off.height * 0.48;
+    const ew = Math.min(off.width * 0.92, 660);
+    const eh = ew * 0.41 * Math.max(0.02, blink);
 
-    const sx = (Math.random() - 0.5) * shake;
-    const sy = (Math.random() - 0.5) * shake;
-    const cx = W / 2 + sx;
-    const cy = H * 0.47 + sy;
-    const ew = Math.min(W * 0.9, 640);
-    const eh = ew * 0.43 * Math.max(0.015, blink);
+    octx.clearRect(0, 0, off.width, off.height);
+    if (eh < 3) return;
 
-    // Anime chakra glow behind eye
-    const aura = ctx.createRadialGradient(cx, cy, ew * 0.08, cx, cy, ew * 0.62);
-    aura.addColorStop(0, `${d.accent}${flash > 0.15 ? '55' : '2c'}`);
-    aura.addColorStop(0.55, `${d.accent}12`);
-    aura.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = aura;
-    ctx.fillRect(0, 0, W, H);
-
-    // Toad Sage / Kurama orange eyeshadow
-    if (d.shadow) {
-      const sh = ctx.createRadialGradient(cx, cy, eh * 0.4, cx, cy, ew * 0.66);
-      sh.addColorStop(0, d.shadow);
-      sh.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = sh;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, ew * 0.66, eh * 1.55, 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (d.id === '2tomoe') {
+      const pulse = ((t * 0.55) % 1);
+      octx.save();
+      octx.strokeStyle = `rgba(225, 38, 44, ${(1 - pulse) * 0.55})`;
+      octx.lineWidth = 10;
+      octx.beginPath();
+      octx.arc(cx, cy, ew * (0.28 + pulse * 0.26), 0, Math.PI * 2);
+      octx.stroke();
+      octx.restore();
     }
 
-    // Byakugan anime veins
+    if (d.type === 'toad') {
+      const glow = octx.createLinearGradient(0, cy - eh * 2.1, 0, cy + eh * 2.1);
+      glow.addColorStop(0, 'rgba(220, 95, 22, 0.72)');
+      glow.addColorStop(0.5, 'rgba(220, 95, 22, 0.08)');
+      glow.addColorStop(1, 'rgba(220, 95, 22, 0.62)');
+      octx.fillStyle = glow;
+      octx.fillRect(cx - ew * 0.55, cy - eh * 2.1, ew * 1.1, eh * 4.2);
+    }
+
     if (d.veins) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(205, 220, 250, 0.72)';
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2;
-        if (Math.abs(Math.sin(ang)) < 0.18) continue;
-        const p0x = cx + Math.cos(ang) * (ew * 0.44);
-        const p0y = cy + Math.sin(ang) * (eh * 0.72);
-        const p1x = p0x + Math.cos(ang + 0.18 * Math.sin(t * 3 + i)) * (ew * 0.14);
-        const p1y = p0y + Math.sin(ang) * (ew * 0.14);
-        const p2x = p0x + Math.cos(ang - 0.12) * (ew * 0.28);
-        const p2y = p0y + Math.sin(ang + 0.08 * Math.cos(t * 2 + i)) * (ew * 0.28);
-        ctx.beginPath();
-        ctx.moveTo(p0x, p0y);
-        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-        ctx.stroke();
+      octx.save();
+      octx.strokeStyle = 'rgba(215, 225, 245, 0.85)';
+      octx.lineWidth = 3.2;
+      const branches = [
+        [-0.48, -0.25, -0.78, -0.68], [-0.32, -0.55, -0.58, -1.15],
+        [-0.12, -0.72, -0.22, -1.35], [0.18, -0.72, 0.34, -1.25],
+        [0.42, -0.45, 0.76, -0.88], [0.52, -0.05, 0.88, -0.18],
+        [-0.46, 0.35, -0.75, 0.92], [-0.24, 0.65, -0.42, 1.38],
+        [0.05, 0.75, 0.14, 1.48], [0.36, 0.55, 0.68, 1.18]
+      ];
+      for (let i = 0; i < branches.length; i++) {
+        const [x0, y0, x1, y1] = branches[i];
+        const sx = cx + x0 * ew, sy = cy + y0 * eh;
+        const ex = cx + x1 * ew, ey = cy + y1 * eh;
+        const mx = (sx + ex) * 0.5 + Math.sin(t * 2.2 + i) * 14;
+        const my = (sy + ey) * 0.5 + Math.cos(t * 1.9 + i) * 14;
+        octx.beginPath();
+        octx.moveTo(sx, sy);
+        octx.quadraticCurveTo(mx, my, ex, ey);
+        octx.stroke();
       }
-      ctx.restore();
+      octx.restore();
     }
 
-    // Itachi Amaterasu blood tear
-    if (d.bleed) {
-      const drip = (Math.sin(t * 0.9) * 0.5 + 0.5) * ew * 0.28 + ew * 0.12;
-      const bg = ctx.createLinearGradient(0, cy + eh * 0.65, 0, cy + eh * 0.65 + drip);
-      bg.addColorStop(0, '#e61922');
-      bg.addColorStop(0.7, '#9a0c12');
-      bg.addColorStop(1, 'rgba(120, 8, 12, 0)');
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.roundRect(cx - 5, cy + eh * 0.62, 10, drip, 5);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy + eh * 0.62 + drip, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    octx.save();
+    octx.beginPath();
+    octx.moveTo(cx - ew / 2, cy);
+    octx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew / 2, cy);
+    octx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew / 2, cy);
+    octx.closePath();
+    octx.clip();
 
-    // Sharp anime almond eye clip
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx - ew / 2, cy);
-    ctx.quadraticCurveTo(cx - ew * 0.12, cy - eh * 1.18, cx + ew / 2, cy - eh * 0.04);
-    ctx.quadraticCurveTo(cx - ew * 0.04, cy + eh * 1.18, cx - ew / 2, cy);
-    ctx.closePath();
-    ctx.clip();
-
-    // Clean cel-shaded sclera
-    const sg = ctx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.55);
-    if (d.type === 'rinnesh' || d.type === 'rinnegan') {
-      sg.addColorStop(0, d.accent);
-      sg.addColorStop(0.65, d.type === 'rinnegan' ? '#6d54b5' : '#851319');
-      sg.addColorStop(1, '#1a0a12');
-    } else if (d.type === 'byakugan') {
-      sg.addColorStop(0, '#ffffff');
-      sg.addColorStop(0.68, '#d9e2f5');
-      sg.addColorStop(1, '#8490ab');
-    } else if (d.type === 'tenseigan') {
-      sg.addColorStop(0, '#f2fbff');
-      sg.addColorStop(0.65, '#6cbdf8');
-      sg.addColorStop(1, '#1b3e61');
+    if (d.type === 'byakugan') {
+      const g = octx.createRadialGradient(cx, cy, ew * 0.04, cx, cy, ew * 0.52);
+      g.addColorStop(0, '#eef2fa');
+      g.addColorStop(0.65, '#c6cedd');
+      g.addColorStop(1, '#586070');
+      octx.fillStyle = g;
+    } else if (d.type === 'rinnesh') {
+      const g = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
+      g.addColorStop(0, '#d9262e');
+      g.addColorStop(0.6, '#7d1319');
+      g.addColorStop(1, '#260609');
+      octx.fillStyle = g;
     } else {
-      sg.addColorStop(0, '#ffffff');
-      sg.addColorStop(0.75, '#e8eaf0');
-      sg.addColorStop(1, '#9ca2b0');
+      const g = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
+      g.addColorStop(0, '#f3f4f6');
+      g.addColorStop(0.7, '#c7cbd4');
+      g.addColorStop(1, '#4b4f58');
+      octx.fillStyle = g;
     }
-    ctx.fillStyle = sg;
-    ctx.fillRect(cx - ew / 2, cy - eh * 1.25, ew, eh * 2.5);
+    octx.fillRect(cx - ew / 2, cy - eh * 1.3, ew, eh * 2.6);
 
-    // Top eyelid cast shadow (classic Naruto look)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - eh * 0.68, ew * 0.55, eh * 0.48, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Iris center
     const ix = cx + (d.gaze || 0) * ew * 0.22;
-    const ir = ew * 0.22;
+    const ir = ew * 0.21;
 
-    if (d.type !== 'byakugan' && d.type !== 'rinnegan' && d.type !== 'rinnesh') {
-      const ig = ctx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
-      if (d.type === 'tenseigan') {
-        ig.addColorStop(0, '#ffffff');
-        ig.addColorStop(0.45, '#3aa8ff');
-        ig.addColorStop(1, '#0b3d70');
-      } else if (d.type === 'toad' || d.type === 'sixpaths') {
-        ig.addColorStop(0, '#fff099');
-        ig.addColorStop(0.65, '#f5a623');
-        ig.addColorStop(1, '#944a06');
-      } else if (d.type === 'kurama') {
-        ig.addColorStop(0, '#ffd066');
-        ig.addColorStop(0.65, '#ef6512');
-        ig.addColorStop(1, '#7a1f04');
-      } else {
-        ig.addColorStop(0, '#ff333b');
-        ig.addColorStop(0.72, '#d1171f');
-        ig.addColorStop(1, '#5c070b');
+    if (d.type === 'rinnesh') {
+      octx.save();
+      octx.translate(ix, cy);
+      for (let r = 0.22; r <= 1.35; r += 0.24) {
+        octx.strokeStyle = '#050505';
+        octx.lineWidth = 4.5;
+        octx.beginPath();
+        octx.arc(0, 0, ir * r * 1.35, 0, Math.PI * 2);
+        octx.stroke();
       }
-      ctx.fillStyle = ig;
-      ctx.beginPath();
-      ctx.arc(ix, cy, ir, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Bold black anime iris ring
-      ctx.strokeStyle = '#070707';
-      ctx.lineWidth = Math.max(4, ir * 0.065);
-      ctx.stroke();
-    }
-
-    // Eye pattern with crisp vector edges
-    ctx.save();
-    ctx.translate(ix, cy);
-
-    if (d.type === 'tomoe') {
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.19, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(0,0,0,0.72)';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.56, 0, Math.PI * 2);
-      ctx.stroke();
-
-      for (let i = 0; i < d.count; i++) {
-        drawTomoe(ctx, ir * 0.56, ir * 0.135, rot + (i * Math.PI * 2) / d.count);
-      }
-    } else if (d.type === 'itachi') {
-      ctx.rotate(rot * 1.15);
-      ctx.fillStyle = '#070707';
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate((i * Math.PI * 2) / 3);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(ir * 0.65, -ir * 0.15, ir * 0.92, -ir * 0.56);
-        ctx.quadraticCurveTo(ir * 0.35, -ir * 0.9, -ir * 0.12, -ir * 0.18);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#ff2f37';
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.13, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (d.type === 'obito') {
-      ctx.rotate(-rot * 1.2);
-      ctx.fillStyle = '#070707';
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate((i * Math.PI * 2) / 3);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(ir * 0.45, -ir * 0.72, ir * 0.96, -ir * 0.42);
-        ctx.quadraticCurveTo(ir * 0.35, -ir * 0.25, ir * 0.1, 0);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (d.type === 'sasuke') {
-      ctx.rotate(rot * 0.75);
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.92, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e1262c';
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate((i * Math.PI * 2) / 3);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, ir * 0.26, ir * 0.85, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#070707';
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate((i * Math.PI * 2) / 3);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, ir * 0.16, ir * 0.64, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    } else if (d.type === 'madara') {
-      ctx.rotate(rot * 0.8);
-      ctx.strokeStyle = '#070707';
-      ctx.lineWidth = ir * 0.18;
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.52, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate((i * Math.PI * 2) / 3);
-        ctx.fillStyle = '#070707';
-        ctx.fillRect(-ir * 0.08, -ir * 0.92, ir * 0.16, ir * 0.9);
-        ctx.restore();
-      }
-    } else if (d.type === 'rinnegan' || d.type === 'rinnesh') {
-      for (let r = 0.2; r <= 1.3; r += 0.22) {
-        ctx.strokeStyle = '#070707';
-        ctx.lineWidth = 4.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, ir * r * 1.4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.arc(0, 0, ir * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-      if (d.type === 'rinnesh') {
-        for (let r = 0.42; r <= 0.86; r += 0.22) {
-          for (let i = 0; i < 3; i++) {
-            drawTomoe(ctx, ir * r * 1.4, ir * 0.09, rot * 0.5 + (i * Math.PI * 2) / 3 + r * 2);
-          }
+      for (const ring of [0.46, 0.94]) {
+        for (let i = 0; i < 3; i++) {
+          drawTomoe(octx, ir * ring * 1.35, ir * 0.095, rot * 0.4 + (i * Math.PI * 2) / 3);
         }
       }
+      octx.fillStyle = '#050505';
+      octx.beginPath();
+      octx.arc(0, 0, ir * 0.14, 0, Math.PI * 2);
+      octx.fill();
+      octx.restore();
+    } else if (d.type === 'byakugan') {
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      ig.addColorStop(0, '#f8faff');
+      ig.addColorStop(0.7, '#b5bfd2');
+      ig.addColorStop(1, '#454d5c');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
     } else if (d.type === 'toad') {
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.roundRect(-ir * 0.58, -ir * 0.16, ir * 1.16, ir * 0.32, 6);
-      ctx.fill();
-    } else if (d.type === 'kurama') {
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, ir * 0.16, ir * 0.88, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (d.type === 'sixpaths') {
-      ctx.fillStyle = '#070707';
-      ctx.beginPath();
-      ctx.roundRect(-ir * 0.62, -ir * 0.15, ir * 1.24, ir * 0.3, 6);
-      ctx.roundRect(-ir * 0.15, -ir * 0.72, ir * 0.3, ir * 1.44, 6);
-      ctx.fill();
-    } else if (d.type === 'tenseigan') {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3.2;
-      for (let i = 0; i < 6; i++) {
-        ctx.save();
-        ctx.rotate(rot * 0.4 + (i * Math.PI) / 3);
-        ctx.beginPath();
-        ctx.ellipse(0, -ir * 0.42, ir * 0.24, ir * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      ig.addColorStop(0, '#f5c438');
+      ig.addColorStop(0.75, '#d69918');
+      ig.addColorStop(1, '#6e4706');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
+      octx.fillStyle = '#050505';
+      octx.fillRect(ix - ir * 0.56, cy - ir * 0.14, ir * 1.12, ir * 0.28);
+    } else {
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
+      ig.addColorStop(0, '#ff353c');
+      ig.addColorStop(0.68, '#c8161d');
+      ig.addColorStop(1, '#58070b');
+      octx.fillStyle = ig;
+      octx.beginPath();
+      octx.arc(ix, cy, ir, 0, Math.PI * 2);
+      octx.fill();
+
+      octx.strokeStyle = '#060606';
+      octx.lineWidth = 4.5;
+      octx.stroke();
+
+      octx.save();
+      octx.translate(ix, cy);
+
+      if (d.type === 'tomoe') {
+        octx.fillStyle = '#050505';
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.18, 0, Math.PI * 2);
+        octx.fill();
+        octx.strokeStyle = 'rgba(0,0,0,0.65)';
+        octx.lineWidth = 2.5;
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.56, 0, Math.PI * 2);
+        octx.stroke();
+        for (let i = 0; i < d.count; i++) {
+          drawTomoe(octx, ir * 0.56, ir * 0.13, rot + (i * Math.PI * 2) / d.count);
+        }
+      } else if (d.type === 'itachi') {
+        octx.rotate(rot * 0.9);
+        octx.fillStyle = '#050505';
+        for (let i = 0; i < 3; i++) {
+          octx.save();
+          octx.rotate((i * Math.PI * 2) / 3);
+          octx.beginPath();
+          octx.moveTo(0, 0);
+          octx.quadraticCurveTo(ir * 0.65, -ir * 0.15, ir * 0.9, -ir * 0.55);
+          octx.quadraticCurveTo(ir * 0.35, -ir * 0.9, -ir * 0.12, -ir * 0.18);
+          octx.closePath();
+          octx.fill();
+          octx.restore();
+        }
+        octx.fillStyle = '#ff353c';
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.13, 0, Math.PI * 2);
+        octx.fill();
+      } else if (d.type === 'obito') {
+        octx.rotate(-rot * 0.9);
+        octx.fillStyle = '#050505';
+        for (let i = 0; i < 3; i++) {
+          octx.save();
+          octx.rotate((i * Math.PI * 2) / 3);
+          octx.beginPath();
+          octx.moveTo(0, 0);
+          octx.quadraticCurveTo(ir * 0.45, -ir * 0.7, ir * 0.95, -ir * 0.4);
+          octx.quadraticCurveTo(ir * 0.35, -ir * 0.25, ir * 0.1, 0);
+          octx.fill();
+          octx.restore();
+        }
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.28, 0, Math.PI * 2);
+        octx.fill();
+      } else if (d.type === 'sasuke') {
+        octx.rotate(rot * 0.6);
+        octx.fillStyle = '#050505';
+        octx.beginPath();
+        octx.arc(0, 0, ir * 0.9, 0, Math.PI * 2);
+        octx.fill();
+        octx.fillStyle = '#e1262c';
+        for (let i = 0; i < 3; i++) {
+          octx.save();
+          octx.rotate((i * Math.PI * 2) / 3);
+          octx.beginPath();
+          octx.ellipse(0, 0, ir * 0.25, ir * 0.84, 0, 0, Math.PI * 2);
+          octx.fill();
+          octx.restore();
+        }
+        octx.fillStyle = '#050505';
+        for (let i = 0; i < 3; i++) {
+          octx.save();
+          octx.rotate((i * Math.PI * 2) / 3);
+          octx.beginPath();
+          octx.ellipse(0, 0, ir * 0.15, ir * 0.62, 0, 0, Math.PI * 2);
+          octx.fill();
+          octx.restore();
+        }
+      }
+      octx.restore();
+    }
+
+    octx.strokeStyle = '#050505';
+    octx.lineWidth = 9;
+    octx.beginPath();
+    octx.moveTo(cx - ew / 2, cy);
+    octx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew / 2, cy);
+    octx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew / 2, cy);
+    octx.stroke();
+
+    octx.restore();
+  }
+
+  function renderDotMatrix(d, t) {
+    ctx.fillStyle = '#050505';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle phosphor bloom on transition
+    if (fxEnergy > 0.04) {
+      const glow = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, Math.min(W, H) * 0.5);
+      glow.addColorStop(0, `${d.accent}${Math.floor(fxEnergy * 58).toString(16).padStart(2, '0')}`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    const stepX = Math.max(4, Math.floor(W / 116));
+    const stepY = Math.max(5, Math.floor(stepX * 1.25));
+    const img = octx.getImageData(0, 0, off.width, off.height).data;
+    const ow = off.width;
+    const split = fxEnergy * 6;
+
+    for (let y = 0; y < off.height; y += stepY) {
+      const tear =
+        fxEnergy > 0.08 && Math.abs(Math.sin(y * 0.11 + t * 28)) > 0.82
+          ? Math.sin(y * 0.45 + t * 52) * fxEnergy * 22
+          : 0;
+
+      for (let x = 0; x < off.width; x += stepX) {
+        const i = (y * ow + x) * 4;
+        const a = img[i + 3];
+        if (a < 20) continue;
+        const r = img[i], g = img[i + 1], b = img[i + 2];
+        const lum = ((r * 0.299 + g * 0.587 + b * 0.114) / 255) * (a / 255);
+        if (lum < 0.05) continue;
+
+        const px = x + tear;
+        const bw = stepX * (0.55 + lum * 0.35);
+        const bh = Math.max(2, stepY * 0.52);
+
+        if (fxEnergy > 0.16 && lum > 0.35) {
+          ctx.fillStyle = `rgba(255, 45, 55, ${0.32 * fxEnergy})`;
+          ctx.fillRect(px - split, y, bw, bh);
+          ctx.fillStyle = `rgba(60, 200, 255, ${0.26 * fxEnergy})`;
+          ctx.fillRect(px + split, y, bw, bh);
+        }
+
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(px, y, bw, bh);
       }
     }
-    ctx.restore();
 
-    // Crisp anime gloss highlights
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.ellipse(ix - ir * 0.36, cy - ir * 0.34, ir * 0.19, ir * 0.12, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath();
-    ctx.arc(ix + ir * 0.32, cy + ir * 0.35, ir * 0.08, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-
-    // Bold Naruto upper & lower ink eyelids
-    ctx.save();
-    ctx.strokeStyle = '#050507';
-    ctx.lineWidth = Math.max(8, ew * 0.022);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - ew / 2, cy);
-    ctx.quadraticCurveTo(cx - ew * 0.12, cy - eh * 1.18, cx + ew / 2, cy - eh * 0.04);
-    ctx.stroke();
-
-    ctx.lineWidth = Math.max(4, ew * 0.011);
-    ctx.beginPath();
-    ctx.moveTo(cx - ew / 2, cy);
-    ctx.quadraticCurveTo(cx - ew * 0.04, cy + eh * 1.18, cx + ew / 2, cy - eh * 0.04);
-    ctx.stroke();
-    ctx.restore();
-
-    // Activation chakra flash
-    if (flash > 0.02) {
-      ctx.fillStyle = `${d.accent}${Math.floor(flash * 48).toString(16).padStart(2, '0')}`;
-      ctx.fillRect(0, 0, W, H);
+    // Dual-edge shutter wipe on eye activation
+    if (wipeProgress > 0 && wipeProgress < 1) {
+      const sweepY = H * wipeProgress;
+      ctx.fillStyle = `${d.accent}38`;
+      ctx.fillRect(0, sweepY - 3, W, 6);
     }
   }
 
@@ -445,42 +416,50 @@
     lastTime = now;
     const t = now * 0.001;
 
-    rot += dt * rotVel;
-    rotVel += (0.0011 - rotVel) * 0.08;
-    flash *= 0.86;
-    shake *= 0.82;
+    rot += dt * (0.00075 + spinBoost);
+    spinBoost *= Math.pow(0.88, dt / 16.6);
+    fxEnergy *= Math.pow(0.87, dt / 16.6);
 
-    if (closingForSwitch && pendingIdx !== null) {
-      blink += (0.01 - blink) * 0.4;
-      if (blink <= 0.05) {
-        idx = pendingIdx;
-        pendingIdx = null;
-        closingForSwitch = false;
+    if (closing && nextIdx !== null) {
+      blink += (0.02 - blink) * 0.45;
+      if (blink <= 0.06) {
+        idx = nextIdx;
+        nextIdx = null;
+        closing = false;
         elapsed = 0;
-        flash = 0.85;
-        rotVel = 0.028; // snappy anime spin-in
-        shake = 7;
-        applyMetadata(list[idx]);
-        triggerAudio(list[idx]);
+        wipeProgress = 0.02;
+        spinBoost = 0.018;
+        fxEnergy = 1;
+        applyMeta(list[idx]);
+        playAudio(list[idx]);
+        if (['itachi', 'obito', 'sasuke', 'madara', 'rinnegan', 'rinnesh', 'toad'].includes(list[idx].type)) {
+          vibrate(HAPTICS.awakening);
+        }
       }
     } else {
       blink += (1 - blink) * 0.16;
+      if (wipeProgress > 0 && wipeProgress < 1) {
+        wipeProgress = Math.min(1, wipeProgress + dt * 0.0032);
+      }
       if (playing) {
         elapsed += dt;
-        if (elapsed >= DURATION) requestEye(idx + 1);
+        if (elapsed >= DURATION) switchEye(idx + 1, true);
       }
     }
 
     ui.progress.style.width = `${Math.min(100, (elapsed / DURATION) * 100)}%`;
-    renderAnimeEye(list[idx], t);
+
+    const d = list[idx] || list[0];
+    drawSource(d, t);
+    renderDotMatrix(d, t);
 
     requestAnimationFrame(loop);
   }
 
   if (list.length) {
-    applyMetadata(list[0]);
-    flash = 0.7;
-    rotVel = 0.022;
+    applyMeta(list[0]);
+    wipeProgress = 0.02;
+    fxEnergy = 0.7;
   }
   requestAnimationFrame(loop);
 })();
