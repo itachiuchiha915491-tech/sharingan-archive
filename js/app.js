@@ -3,17 +3,18 @@
   const canvas = document.getElementById('eyeCanvas');
   const ctx = canvas.getContext('2d');
 
-  // Offscreen high-res source canvas (we sample pixels from this to build the dot matrix)
   const off = document.createElement('canvas');
   const octx = off.getContext('2d', { willReadFrequently: true });
+
+  const glowCanvas = document.createElement('canvas');
+  const gctx = glowCanvas.getContext('2d');
 
   const ui = {
     topIndex: document.getElementById('topIndex'),
     metaText: document.getElementById('metaText'),
-    accentDash: document.getElementById('accentDash'),
     title: document.getElementById('eyeTitle'),
     subtitle: document.getElementById('eyeSubtitle'),
-    kanji: document.getElementById('eyeKanji'),
+    tag: document.getElementById('eyeTag'),
     progress: document.getElementById('progressFill'),
     prev: document.getElementById('prevBtn'),
     play: document.getElementById('playBtn'),
@@ -25,9 +26,10 @@
   let playing = true;
   let audioOn = false;
   let elapsed = 0;
-  const DURATION = 3800; // ms per eye
-  let blink = 0; // 0 = closed, 1 = open
+  const DURATION = 3800;
+  let blink = 0;
   let rot = 0;
+  let glitchAmt = 0;
   let lastTime = performance.now();
   let W = 0, H = 0, dpr = 1;
 
@@ -41,6 +43,9 @@
 
     off.width = Math.max(320, Math.floor(W));
     off.height = Math.max(320, Math.floor(H));
+
+    glowCanvas.width = Math.max(160, Math.floor(W * 0.5));
+    glowCanvas.height = Math.max(160, Math.floor(H * 0.5));
   }
   window.addEventListener('resize', resize);
   resize();
@@ -54,10 +59,19 @@
     ui.metaText.textContent = `${d.num} / ${list.length} · ${d.clan}`;
     ui.title.textContent = d.title;
     ui.subtitle.textContent = d.subtitle;
-    ui.kanji.textContent = d.kanji;
-    if (triggerBlink) blink = 0.02;
+    ui.tag.textContent = d.tag;
+    if (triggerBlink) {
+      blink = 0.04;
+      glitchAmt = 1;
+    }
     if (audioOn && window.AudioEngine) {
-      try { new window.AudioEngine().playActivate?.(); } catch {}
+      try {
+        if (typeof window.AudioEngine.playActivate === 'function') {
+          window.AudioEngine.playActivate();
+        } else {
+          new window.AudioEngine().playActivate?.();
+        }
+      } catch {}
     }
   }
 
@@ -72,7 +86,6 @@
     ui.audio.innerHTML = audioOn ? '&#128266;' : '&#128264;';
   };
 
-  // Swipe support for mobile
   let touchX = 0;
   canvas.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
   canvas.addEventListener('touchend', e => {
@@ -99,54 +112,52 @@
   function drawEyeSource(d, t) {
     const cx = off.width / 2;
     const cy = off.height * 0.47;
-    const ew = Math.min(off.width * 0.86, 560);
+    const ew = Math.min(off.width * 0.88, 580);
     const eh = ew * 0.42 * blink;
 
     octx.clearRect(0, 0, off.width, off.height);
     if (eh < 4) return;
 
-    // Optional Toad Sage Mode orange eyeshadow
     if (d.shadow) {
-      const sh = octx.createRadialGradient(cx, cy, eh * 0.4, cx, cy, ew * 0.56);
+      const sh = octx.createRadialGradient(cx, cy, eh * 0.35, cx, cy, ew * 0.62);
       sh.addColorStop(0, d.shadow);
       sh.addColorStop(1, 'rgba(0,0,0,0)');
       octx.fillStyle = sh;
       octx.beginPath();
-      octx.ellipse(cx, cy, ew * 0.56, eh * 1.38, 0, 0, Math.PI * 2);
+      octx.ellipse(cx, cy, ew * 0.62, eh * 1.5, 0, 0, Math.PI * 2);
       octx.fill();
     }
 
-    // Optional Byakugan crackling veins
     if (d.veins) {
       octx.save();
-      octx.strokeStyle = 'rgba(205, 215, 235, 0.82)';
-      octx.lineWidth = 3.2;
-      for (let i = 0; i < 12; i++) {
-        const ang = (i / 12) * Math.PI * 2;
-        if (Math.abs(Math.sin(ang)) < 0.25) continue;
-        const sx = cx + Math.cos(ang) * (ew * 0.46);
+      octx.strokeStyle = 'rgba(212, 224, 248, 0.88)';
+      octx.lineWidth = 3.4;
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2;
+        if (Math.abs(Math.sin(ang)) < 0.2) continue;
+        const sx = cx + Math.cos(ang) * (ew * 0.45);
         const sy = cy + Math.sin(ang) * (eh * 0.72);
+        const mx = sx + Math.cos(ang + 0.2 * Math.sin(t * 2.4 + i)) * (ew * 0.15);
+        const my = sy + Math.sin(ang) * (ew * 0.15);
+        const ex = sx + Math.cos(ang) * (ew * 0.3);
+        const ey = sy + Math.sin(ang) * (ew * 0.3);
         octx.beginPath();
         octx.moveTo(sx, sy);
-        const mx = sx + Math.cos(ang + 0.18 * Math.sin(t * 2 + i)) * (ew * 0.14);
-        const my = sy + Math.sin(ang) * (ew * 0.14);
-        octx.quadraticCurveTo(mx, my, sx + Math.cos(ang) * (ew * 0.26), sy + Math.sin(ang) * (ew * 0.26));
+        octx.quadraticCurveTo(mx, my, ex, ey);
         octx.stroke();
       }
       octx.restore();
     }
 
-    // Itachi blood tear
     if (d.bleed) {
-      const drip = (Math.sin(t * 0.9) * 0.5 + 0.5) * ew * 0.28 + ew * 0.1;
+      const drip = (Math.sin(t * 0.9) * 0.5 + 0.5) * ew * 0.3 + ew * 0.12;
       const bg = octx.createLinearGradient(0, cy + eh * 0.65, 0, cy + eh * 0.65 + drip);
-      bg.addColorStop(0, '#c21820');
-      bg.addColorStop(1, 'rgba(140, 10, 15, 0.1)');
+      bg.addColorStop(0, '#c8161e');
+      bg.addColorStop(1, 'rgba(140, 10, 15, 0.08)');
       octx.fillStyle = bg;
-      octx.fillRect(cx - ew * 0.04, cy + eh * 0.62, 5, drip);
+      octx.fillRect(cx - ew * 0.035, cy + eh * 0.62, 6, drip);
     }
 
-    // Almond eye clip
     octx.save();
     octx.beginPath();
     octx.moveTo(cx - ew / 2, cy);
@@ -155,78 +166,85 @@
     octx.closePath();
     octx.clip();
 
-    // Sclera gradient
-    const sg = octx.createRadialGradient(cx, cy, ew * 0.05, cx, cy, ew * 0.52);
+    const sg = octx.createRadialGradient(cx, cy, ew * 0.04, cx, cy, ew * 0.54);
     if (d.type === 'rinnesh' || d.type === 'rinnegan') {
       sg.addColorStop(0, d.accent);
       sg.addColorStop(0.55, d.type === 'rinnegan' ? '#6a52a8' : '#7c1419');
-      sg.addColorStop(1, '#180c12');
+      sg.addColorStop(1, '#14080e');
     } else if (d.type === 'byakugan') {
       sg.addColorStop(0, '#ffffff');
-      sg.addColorStop(0.7, '#d5dcef');
-      sg.addColorStop(1, '#7a849e');
+      sg.addColorStop(0.7, '#d8e0f0');
+      sg.addColorStop(1, '#6f7994');
     } else if (d.type === 'tenseigan') {
-      sg.addColorStop(0, '#e8f7ff');
-      sg.addColorStop(0.6, '#7cb8e8');
-      sg.addColorStop(1, '#1e3c5c');
+      sg.addColorStop(0, '#eefaff');
+      sg.addColorStop(0.6, '#64b5f6');
+      sg.addColorStop(1, '#173654');
     } else {
-      sg.addColorStop(0, '#f4f4f6');
+      sg.addColorStop(0, '#f7f7f9');
       sg.addColorStop(0.68, '#d4d6dc');
-      sg.addColorStop(1, '#686b75');
+      sg.addColorStop(1, '#5d616b');
     }
     octx.fillStyle = sg;
     octx.fillRect(cx - ew / 2, cy - eh * 1.2, ew, eh * 2.4);
 
-    // Iris center with subtle gaze offset
     const ix = cx + (d.gaze || 0) * ew * 0.25;
-    const ir = ew * 0.215;
+    const ir = ew * 0.22;
 
-    // Iris base
     if (d.type !== 'byakugan' && d.type !== 'rinnegan' && d.type !== 'rinnesh') {
-      const ig = octx.createRadialGradient(ix, cy, ir * 0.1, ix, cy, ir);
+      const ig = octx.createRadialGradient(ix, cy, ir * 0.08, ix, cy, ir);
       if (d.type === 'tenseigan') {
         ig.addColorStop(0, '#eefaff');
         ig.addColorStop(0.45, '#3aa8ff');
-        ig.addColorStop(1, '#0e4c8a');
+        ig.addColorStop(1, '#0b3d70');
       } else if (d.type === 'toad' || d.type === 'sixpaths') {
-        ig.addColorStop(0, '#ffe378');
+        ig.addColorStop(0, '#ffe885');
         ig.addColorStop(0.65, '#f29f18');
-        ig.addColorStop(1, '#854208');
+        ig.addColorStop(1, '#783805');
       } else if (d.type === 'kurama') {
-        ig.addColorStop(0, '#ffb444');
+        ig.addColorStop(0, '#ffbe55');
         ig.addColorStop(0.65, '#e85d0c');
-        ig.addColorStop(1, '#6e1c04');
+        ig.addColorStop(1, '#631702');
       } else {
-        ig.addColorStop(0, '#ff333a');
-        ig.addColorStop(0.65, '#cc181f');
-        ig.addColorStop(1, '#5e080c');
+        ig.addColorStop(0, '#ff3a40');
+        ig.addColorStop(0.65, '#c6161d');
+        ig.addColorStop(1, '#52060a');
       }
       octx.fillStyle = ig;
       octx.beginPath();
       octx.arc(ix, cy, ir, 0, Math.PI * 2);
       octx.fill();
 
-      octx.strokeStyle = '#080808';
-      octx.lineWidth = 4;
+      // Radial iris fibers for realistic texture
+      octx.save();
+      octx.translate(ix, cy);
+      octx.strokeStyle = 'rgba(0,0,0,0.24)';
+      octx.lineWidth = 1.4;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        octx.beginPath();
+        octx.moveTo(Math.cos(a) * ir * 0.25, Math.sin(a) * ir * 0.25);
+        octx.lineTo(Math.cos(a) * ir * 0.98, Math.sin(a) * ir * 0.98);
+        octx.stroke();
+      }
+      octx.restore();
+
+      octx.strokeStyle = '#070707';
+      octx.lineWidth = 4.5;
       octx.stroke();
     }
 
-    // Eye pattern
     octx.save();
     octx.translate(ix, cy);
-
     if (d.type === 'tomoe') {
       octx.fillStyle = '#050505';
       octx.beginPath();
       octx.arc(0, 0, ir * 0.19, 0, Math.PI * 2);
       octx.fill();
-
       octx.strokeStyle = 'rgba(0,0,0,0.65)';
       octx.lineWidth = 2.5;
       octx.beginPath();
       octx.arc(0, 0, ir * 0.56, 0, Math.PI * 2);
       octx.stroke();
-
       for (let i = 0; i < d.count; i++) {
         drawTomoe(octx, ir * 0.56, ir * 0.13, rot + (i * Math.PI * 2) / d.count);
       }
@@ -244,7 +262,7 @@
         octx.fill();
         octx.restore();
       }
-      octx.fillStyle = '#ff333a';
+      octx.fillStyle = '#ff3a40';
       octx.beginPath();
       octx.arc(0, 0, ir * 0.14, 0, Math.PI * 2);
       octx.fill();
@@ -347,15 +365,13 @@
     }
     octx.restore();
 
-    // Specular anime gloss highlight
-    octx.fillStyle = 'rgba(255,255,255,0.65)';
+    octx.fillStyle = 'rgba(255,255,255,0.72)';
     octx.beginPath();
     octx.ellipse(ix - ir * 0.34, cy - ir * 0.32, ir * 0.18, ir * 0.12, -0.5, 0, Math.PI * 2);
     octx.fill();
 
-    // Eyelid rim shadow
     octx.strokeStyle = '#050505';
-    octx.lineWidth = 8;
+    octx.lineWidth = 9;
     octx.beginPath();
     octx.moveTo(cx - ew / 2, cy);
     octx.quadraticCurveTo(cx, cy - eh * 1.15, cx + ew / 2, cy);
@@ -365,16 +381,25 @@
     octx.restore();
   }
 
-  function renderDotMatrix() {
+  function renderDotMatrix(accent) {
     ctx.fillStyle = '#050505';
     ctx.fillRect(0, 0, W, H);
 
-    const stepX = Math.max(4, Math.floor(W / 108));
-    const stepY = Math.max(4, Math.floor(stepX * 1.15));
+    // Ambient phosphor bloom behind the eye
+    const bloom = ctx.createRadialGradient(W * 0.5, H * 0.47, 10, W * 0.5, H * 0.47, Math.min(W, H) * 0.46);
+    bloom.addColorStop(0, `${accent}26`);
+    bloom.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bloom;
+    ctx.fillRect(0, 0, W, H);
+
+    const stepX = Math.max(4, Math.floor(W / 118));
+    const stepY = Math.max(4, Math.floor(stepX * 1.12));
     const img = octx.getImageData(0, 0, off.width, off.height).data;
     const ow = off.width;
+    const shift = Math.round(glitchAmt * 6);
 
     for (let y = 0; y < off.height; y += stepY) {
+      const rowJitter = (glitchAmt > 0.05 && Math.random() < 0.12) ? (Math.random() - 0.5) * shift * 3 : 0;
       for (let x = 0; x < off.width; x += stepX) {
         const i = (y * ow + x) * 4;
         const a = img[i + 3];
@@ -383,11 +408,25 @@
         const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
         if (lum < 0.04) continue;
 
+        // Subtle chromatic fringe on transition
+        if (glitchAmt > 0.15 && lum > 0.45) {
+          ctx.fillStyle = `rgba(${r}, 20, 20, 0.35)`;
+          ctx.fillRect(x - shift + rowJitter, y, stepX * 0.65, stepY * 0.52);
+          ctx.fillStyle = `rgba(40, 180, 255, 0.28)`;
+          ctx.fillRect(x + shift + rowJitter, y, stepX * 0.65, stepY * 0.52);
+        }
+
         ctx.fillStyle = `rgb(${r},${g},${b})`;
-        const bw = stepX * (0.55 + lum * 0.32);
-        const bh = Math.max(1.5, stepY * 0.56);
-        ctx.fillRect(x, y, bw, bh);
+        const bw = stepX * (0.58 + lum * 0.34);
+        const bh = Math.max(1.6, stepY * 0.58);
+        ctx.fillRect(x + rowJitter, y, bw, bh);
       }
+    }
+
+    // Subtle CRT scanline & grain texture
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    for (let y = 0; y < H; y += 3) {
+      ctx.fillRect(0, y, W, 1);
     }
   }
 
@@ -398,6 +437,7 @@
 
     rot += dt * 0.00075;
     blink += (1 - blink) * 0.12;
+    glitchAmt *= 0.88;
 
     if (playing) {
       elapsed += dt;
@@ -405,8 +445,9 @@
     }
     ui.progress.style.width = `${Math.min(100, (elapsed / DURATION) * 100)}%`;
 
-    drawEyeSource(list[idx], t);
-    renderDotMatrix();
+    const d = list[idx];
+    drawEyeSource(d, t);
+    renderDotMatrix(d.accent);
 
     requestAnimationFrame(loop);
   }
